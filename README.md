@@ -1,14 +1,13 @@
 # Daikin Broadcast Relay
 
-This is a Go implementation of the UDP broadcast relay used to discover
-Daikin devices across VLANs. It supports the upstream container's options for
-relay ID, port, interfaces, multicast groups, source and target overrides, and
-debug logging. It preserves sender addresses and uses TTL-based loop
-prevention, while refreshing its network sockets when configured host
-interfaces change.
+This is a Go implementation of the UDP broadcast relay used to discover Daikin
+devices across VLANs. It supports the upstream relay options for relay ID,
+port, interfaces, multicast groups, source and target overrides, and debug
+logging. It preserves sender addresses, uses TTL-based loop prevention, and
+refreshes its network sockets when configured host interfaces change.
 
-The relay is for UDP discovery. It does not carry normal Daikin control traffic;
-Home Assistant reaches discovered devices over the routed network.
+The relay handles UDP discovery only. It does not carry normal Daikin control
+traffic.
 
 ## How it recovers
 
@@ -25,63 +24,70 @@ relay preserves the original source IP and port by sending a forged IPv4/UDP
 packet through a raw socket bound to each other configured interface. A relay
 TTL of `RELAY_ID + 64` identifies echoes and prevents loops.
 
-The Go binary reads the Compose environment directly, so the image does not
-depend on the upstream Python entrypoint or C-relay image. Command-line flags
-remain available for local runs and diagnostics; the process stays in the
-foreground for Docker signal handling.
+The binary reads Compose environment variables directly and stays in the
+foreground for Docker signal handling. The runtime image is distroless and has
+no shell. Check the container logs for `relay ready` and current interface
+indexes and addresses.
 
-Docker's health check confirms the process is alive; it does not confirm that
-discovery packets are reaching or leaving the configured interfaces. Check the
-container logs for `relay ready` and the current interface indexes and
-addresses.
+## CI, releases, and GHCR
 
-## GitHub Actions and GHCR
-
-Pull requests run formatting, vet, tests, and an ARM64 image build without
-publishing it. Changes on `main` publish `main` and `sha-<commit>` tags to:
+Pull requests run commit-message linting, Go formatting, `go vet`, tests,
+`golangci-lint`, and an amd64/arm64 image build without publishing. Changes to
+`main` publish development tags `main` and `sha-<commit>` to:
 
 ```text
 ghcr.io/christophersjchow/daikin-broadcast-relay-go
 ```
 
-Create a stable release by pushing an annotated SemVer tag of the form
-`vMAJOR.MINOR.PATCH` from the reviewed `main` commit:
+Release binaries and the multi-architecture container image are created by
+GoReleaser when a stable SemVer tag is pushed. The tag format is
+`vMAJOR.MINOR.PATCH`. For example:
 
 ```sh
 git checkout main
 git pull --ff-only
-git tag -a v0.1.0 -m "v0.1.0"
-git push origin v0.1.0
+git tag -a v1.2.3 -m "v1.2.3"
+git push origin v1.2.3
 ```
 
-The release workflow validates the tag, runs the full checks, publishes image
-tags `MAJOR.MINOR.PATCH`, `MAJOR.MINOR`, `MAJOR`, and `latest`, then creates a
-GitHub Release with generated notes. For example, `v0.1.0` publishes `0.1.0`,
-`0.1`, `0`, and `latest`. Development builds from `main` publish `main` and
-`sha-<commit>` only. Use `PATCH` for compatible fixes, `MINOR` for compatible
-features, and `MAJOR` for incompatible changes. The `0.x` series remains
-pre-stable. This workflow accepts stable SemVer tags without a leading zero in
-numeric components; prereleases and build metadata are not enabled yet. For
-reproducible stack deployments, pin the digest shown in the successful Actions
-run alongside the SemVer image tag.
+The workflow validates the tag, runs all checks, publishes a GitHub Release
+with Linux amd64 and arm64 binary archives plus SHA-256 checksums, and pushes
+the multi-architecture image. The image tags are `MAJOR.MINOR.PATCH`,
+`MAJOR.MINOR`, `MAJOR`, and `latest`. For example, `v1.2.3` publishes
+`1.2.3`, `1.2`, `1`, and `latest`. The GoReleaser runtime images use
+Google Distroless Static Debian 13 for amd64 and arm64. Docker selects the
+matching image for the host architecture from the multi-architecture manifest.
 
-The package inherits this repository's private visibility. Authenticate to
-`ghcr.io` on the deployment host with a GitHub token that has `read:packages`
-access. Run `docker login ghcr.io` as the account Komodo uses to pull images;
-keep the token in the host's Docker credential store and out of Compose and
-this repository.
+Use `PATCH` for compatible fixes, `MINOR` for compatible features, and
+`MAJOR` for incompatible changes. The `0.x` series remains pre-stable. The
+workflow accepts stable SemVer tags without leading zeroes; prereleases and
+build metadata are not enabled. Pin the digest reported by the successful
+Actions run alongside the version tag for reproducible stack deployments.
 
-CI runs `gofmt`, `go vet`, and the Go test suite before building an image.
-The tests cover command-line configuration, IPv4/UDP packet encoding, and
-relay decisions. The raw-socket and VLAN integration path still needs a Linux
-host with `NET_RAW`, `NET_ADMIN`, and real VLAN interfaces.
+The GHCR package is private. Authenticate to `ghcr.io` on the deployment host
+with a GitHub token that has `read:packages` access. Run `docker login ghcr.io`
+as the account Komodo uses to pull images; keep the token in the host's Docker
+credential store and out of Compose and this repository. The source repository
+can be public while the container package remains private.
+
+Conventional commit messages are checked in CI. Examples:
+
+```text
+feat: support another multicast group
+fix: refresh sockets after link changes
+docs: clarify host VLAN setup
+ci: lint Go and commit messages
+```
 
 ## Compose example
+
+Replace `1.2.3` with the version you are deploying and pin its digest in a
+production stack.
 
 ```yaml
 services:
   daikin-broadcast-relay:
-    image: ghcr.io/christophersjchow/daikin-broadcast-relay-go:0.1.0
+    image: ghcr.io/christophersjchow/daikin-broadcast-relay-go:1.2.3
     container_name: daikin-broadcast-relay
     command: []
     restart: always
@@ -92,19 +98,20 @@ services:
     environment:
       RELAY_ID: "1"
       BROADCAST_PORT: "30050"
-      INTERFACES: eth0,eth0.30
+      INTERFACES: eth0,eth0.100
       DEBUG: "false"
 ```
 
-`RELAY_ID` must be unique between `1` and `99` for relays that share a network.
-`BROADCAST_PORT` is the discovery port to relay. `INTERFACES` lists host
-interfaces separated by commas. The optional `MULTICAST_GROUP`, `SPOOF_SOURCE`,
-and `TARGET_OVERRIDE` environment variables map to the upstream relay's
+`RELAY_ID` must be unique between `1` and `99` for relays that share a
+network. `BROADCAST_PORT` is the discovery port to relay. `INTERFACES` lists
+host interfaces separated by commas. The optional `MULTICAST_GROUP`,
+`SPOOF_SOURCE`, and `TARGET_OVERRIDE` variables map to the upstream relay's
 corresponding options.
 
-The container needs `NET_RAW` and `NET_ADMIN`. `network_mode: host` is required
-so it can see and bind to host VLAN interfaces. Do not add a bridge network or
-publish the UDP port through Docker's NAT.
+The container needs `NET_RAW` and `NET_ADMIN`. `network_mode: host` is
+required so it can see and bind to host VLAN interfaces. Do not add a bridge
+network or publish the UDP port through Docker's NAT. The image has no shell;
+use Docker or Komodo logs for runtime diagnostics.
 
 ## Host VLAN setup
 
@@ -112,15 +119,15 @@ Create and configure VLAN interfaces on the Linux host before starting the
 container. Docker host networking does not create VLAN interfaces for you. The
 switch port connected to the host must carry the corresponding tagged VLANs.
 
-For a temporary VLAN 30 example (replace the parent interface and addresses for
-your network):
+For a temporary VLAN 100 example (replace the parent interface and addresses
+for your network):
 
 ```sh
-sudo ip link add link eth0 name eth0.30 type vlan id 30
-sudo ip address add 192.168.30.2/24 dev eth0.30
-sudo ip link set dev eth0.30 up
-ip -d link show dev eth0.30
-ip -4 address show dev eth0.30
+sudo ip link add link eth0 name eth0.100 type vlan id 100
+sudo ip address add 192.0.2.2/24 dev eth0.100
+sudo ip link set dev eth0.100 up
+ip -d link show dev eth0.100
+ip -4 address show dev eth0.100
 ```
 
 Use the host's persistent network manager (for example, systemd-networkd or
@@ -129,57 +136,64 @@ parent interface and VLAN trunk first, reserve the host's VLAN address, and
 allow UDP discovery traffic on `BROADCAST_PORT` through any host firewall.
 
 For a host managed by systemd-networkd, create
-`/etc/systemd/network/20-eth0.30.netdev`:
+`/etc/systemd/network/20-eth0.100.netdev`:
 
 ```ini
 [NetDev]
-Name=eth0.30
+Name=eth0.100
 Kind=vlan
 
 [VLAN]
-Id=30
+Id=100
 ```
 
 Add the VLAN attachment to the existing `.network` file that manages `eth0`:
 
 ```ini
 [Network]
-VLAN=eth0.30
+VLAN=eth0.100
 ```
 
-Then create `/etc/systemd/network/30-eth0.30.network`:
+Then create `/etc/systemd/network/30-eth0.100.network`:
 
 ```ini
 [Match]
-Name=eth0.30
+Name=eth0.100
 
 [Network]
-Address=192.168.30.2/24
+Address=192.0.2.2/24
 ```
 
 Use an address reserved for this host. Keep the physical parent and its VLAN
 subinterface under the same network manager; systemd-networkd applies the first
-matching `.network` file, so merge `VLAN=eth0.30` into the file already used
+matching `.network` file, so merge `VLAN=eth0.100` into the file already used
 for `eth0`. See the [systemd.netdev VLAN options](https://freedesktop.org/software/systemd/man/latest/systemd.netdev.html)
 and [systemd.network options](https://freedesktop.org/software/systemd/man/latest/systemd.network.html).
 
-Set `INTERFACES` to the actual host interface names, such as `eth0,eth0.30`.
-Both interfaces must be up and have IPv4 addresses. Check them with
-`ip -d link show` and `ip -4 address show` on the host. The relay logs interface
-index and address changes as it recovers.
+Set `INTERFACES` to the actual host interface names, such as
+`eth0,eth0.100`. Both interfaces must be up and have IPv4 addresses. Check
+them with `ip -d link show` and `ip -4 address show` on the host. The relay
+logs interface index and address changes as it recovers.
 
 ## Source and license
 
-This implementation follows the behavior and command-line options of
-[udp-broadcast-relay-redux](https://github.com/udp-redux/udp-broadcast-relay-redux),
-packaged by [AdminCraftsman](https://github.com/AdminCraftsman/udp-broadcast-relay-docker).
-The original relay is GPL-2.0; this implementation is also distributed under
-GPL-2.0. See [UPSTREAM.md](UPSTREAM.md) and [LICENSE](LICENSE).
+This implementation follows the command-line and UDP packet behavior of the
+original [udp-broadcast-relay-redux daemon](https://github.com/udp-redux/udp-broadcast-relay-redux)
+and adds interface refresh after host network changes. The original daemon
+snapshots interface indexes, addresses, and output sockets at process startup;
+this implementation polls configured Linux interfaces and refreshes sockets
+and multicast memberships when their state changes.
+
+The Docker packaging was informed by
+[AdminCraftsman/udp-broadcast-relay-docker](https://github.com/AdminCraftsman/udp-broadcast-relay-docker/tree/39b35143821b6bec2c40f121c8b9991c823ecca3).
+This project builds its own Go binary and distroless runtime image; it does not
+include the upstream C binary or Python entrypoint. The original relay is
+GPL-2.0, and this implementation is also distributed under GPL-2.0. See
+[LICENSE](LICENSE).
 
 ## Development
 
-The project uses only the Go standard library. With Go 1.27 installed, run
-these checks from this directory:
+The project uses only the Go standard library. With Go 1.27 installed, run:
 
 ```sh
 gofmt -w .
@@ -187,5 +201,12 @@ go vet ./...
 go test ./...
 ```
 
-GitHub Actions runs the formatting check, vet, and tests before it builds or
-publishes the ARM64 image.
+Build a local multi-architecture image with Docker Buildx:
+
+```sh
+docker buildx build --platform linux/amd64,linux/arm64 -t daikin-broadcast-relay:dev .
+```
+
+GitHub Actions runs formatting, vet, tests, Go linting, and multi-architecture
+image builds on changes. Release tags publish the binary archives and
+distroless container image through GoReleaser.
