@@ -10,19 +10,19 @@ func TestBuildForwardedPacketAppliesRelayOverrides(t *testing.T) {
 	from := interfaceState{
 		Name:      "eth0",
 		Index:     2,
-		IPv4:      netip.MustParseAddr("192.168.10.2"),
-		Broadcast: netip.MustParseAddr("192.168.10.255"),
+		IPv4:      netip.MustParseAddr("198.51.100.2"),
+		Broadcast: netip.MustParseAddr("198.51.100.255"),
 		Ready:     true,
 	}
 	output := interfaceState{
-		Name:      "eth0.30",
+		Name:      "eth0.100",
 		Index:     4,
-		IPv4:      netip.MustParseAddr("192.168.30.2"),
-		Broadcast: netip.MustParseAddr("192.168.30.255"),
+		IPv4:      netip.MustParseAddr("192.0.2.2"),
+		Broadcast: netip.MustParseAddr("192.0.2.255"),
 		Ready:     true,
 	}
 	packet := receivedPacket{
-		source:      netip.MustParseAddr("192.168.10.50"),
+		source:      netip.MustParseAddr("198.51.100.50"),
 		sourcePort:  45000,
 		destination: globalBroadcast,
 		interfaceID: from.Index,
@@ -98,11 +98,11 @@ func TestBuildForwardedPacketAppliesRelayOverrides(t *testing.T) {
 }
 
 func TestBuildForwardedPacketPreservesUnicastDestination(t *testing.T) {
-	from := interfaceState{Index: 2, Broadcast: netip.MustParseAddr("192.168.10.255"), Ready: true}
-	output := interfaceState{Index: 4, IPv4: netip.MustParseAddr("192.168.30.2"), Broadcast: netip.MustParseAddr("192.168.30.255"), Ready: true}
+	from := interfaceState{Index: 2, Broadcast: netip.MustParseAddr("198.51.100.255"), Ready: true}
+	output := interfaceState{Index: 4, IPv4: netip.MustParseAddr("192.0.2.2"), Broadcast: netip.MustParseAddr("192.0.2.255"), Ready: true}
 	packet := receivedPacket{
-		source: netip.MustParseAddr("192.168.10.50"), sourcePort: 45000,
-		destination: netip.MustParseAddr("192.168.10.20"), interfaceID: from.Index,
+		source: netip.MustParseAddr("198.51.100.50"), sourcePort: 45000,
+		destination: netip.MustParseAddr("198.51.100.20"), interfaceID: from.Index,
 		payload: []byte("discovery"),
 	}
 
