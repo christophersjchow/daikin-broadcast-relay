@@ -39,30 +39,31 @@ Pull requests run commit-message linting, Go formatting, `go vet`, tests,
 ghcr.io/christophersjchow/daikin-broadcast-relay-go
 ```
 
-Release binaries and the multi-architecture container image are created by
-GoReleaser when a stable SemVer tag is pushed. The tag format is
-`vMAJOR.MINOR.PATCH`. For example:
+Every push to `main` automatically creates the next stable SemVer release.
+The workflow reads all Conventional Commits since the previous release, creates
+the version tag, then uses GoReleaser to publish a GitHub Release, Linux amd64
+and arm64 binaries, SHA-256 checksums, and a multi-architecture container
+image. No manual tag push is needed.
 
-```sh
-git checkout main
-git pull --ff-only
-git tag -a v1.2.3 -m "v1.2.3"
-git push origin v1.2.3
-```
+The highest applicable commit type determines the bump:
 
-The workflow validates the tag, runs all checks, publishes a GitHub Release
-with Linux amd64 and arm64 binary archives plus SHA-256 checksums, and pushes
-the multi-architecture image. The image tags are `MAJOR.MINOR.PATCH`,
-`MAJOR.MINOR`, `MAJOR`, and `latest`. For example, `v1.2.3` publishes
-`1.2.3`, `1.2`, `1`, and `latest`. The GoReleaser runtime images use
-Google Distroless Static Debian 13 for amd64 and arm64. Docker selects the
-matching image for the host architecture from the multi-architecture manifest.
+- A breaking change (a `!` in the header or a `BREAKING CHANGE:` footer) bumps
+  the major version.
+- `feat` bumps the minor version.
+- `fix` and `perf` bump the patch version.
+- Other commit types, including `docs`, `ci`, `test`, and `chore`, also
+  bump the patch version so every push to `main` has a release.
+- If a push contains several commits, the highest bump wins.
 
-Use `PATCH` for compatible fixes, `MINOR` for compatible features, and
-`MAJOR` for incompatible changes. The `0.x` series remains pre-stable. The
-workflow accepts stable SemVer tags without leading zeroes; prereleases and
-build metadata are not enabled. Pin the digest reported by the successful
-Actions run alongside the version tag for reproducible stack deployments.
+For example, `feat: support another multicast group` creates a minor release,
+while `docs: clarify host VLAN setup` creates a patch release. Release tags
+use the format `vMAJOR.MINOR.PATCH`. Image tags are
+`MAJOR.MINOR.PATCH`, `MAJOR.MINOR`, `MAJOR`, and `latest`. Pin the digest
+reported by the successful Actions run in production stacks.
+
+The GoReleaser runtime images use Google Distroless Static Debian 13 for amd64
+and arm64. Docker selects the matching image for the host architecture from
+the multi-architecture manifest.
 
 The GHCR package is private. Authenticate to `ghcr.io` on the deployment host
 with a GitHub token that has `read:packages` access. Run `docker login ghcr.io`
@@ -209,5 +210,4 @@ docker buildx build --platform linux/amd64,linux/arm64 -t daikin-broadcast-relay
 ```
 
 GitHub Actions runs formatting, vet, tests, Go linting, and multi-architecture
-image builds on changes. Release tags publish the binary archives and
-distroless container image through GoReleaser.
+image builds on changes. Every push to `main` triggers a GoReleaser release.
