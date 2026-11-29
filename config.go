@@ -1,4 +1,4 @@
-// Copyright 2026 Chowie. See LICENSE and UPSTREAM.md.
+// Copyright 2026 Christopher Chow. See LICENSE and README.md.
 
 package main
 
