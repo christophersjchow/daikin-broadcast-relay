@@ -9,6 +9,11 @@ refreshes its network sockets when configured host interfaces change.
 The relay handles UDP discovery only. It does not carry normal Daikin control
 traffic.
 
+Runtime logs are newline-delimited JSON written to stdout with Go's standard
+`log/slog` package. Each record has `time`, `level`, and `msg` fields; additional
+typed attributes describe the event, including interface state and packet
+details. `DEBUG=true` enables debug-level packet events.
+
 ## How it recovers
 
 The relay checks each configured interface once per second for its Linux
@@ -36,8 +41,12 @@ Pull requests run commit-message linting, Go formatting, `go vet`, tests,
 `main` publish development tags `main` and `sha-<commit>` to:
 
 ```text
-ghcr.io/christophersjchow/daikin-broadcast-relay-go
+ghcr.io/christophersjchow/daikin-broadcast-relay
 ```
+
+The previous `daikin-broadcast-relay-go` image path remains for already
+published releases. New releases use the canonical path above. Move existing
+stack pins to the new release tag and digest after that image is published.
 
 Every push to `main` automatically creates the next stable SemVer release.
 The workflow reads all Conventional Commits since the previous release, creates
@@ -65,11 +74,12 @@ The GoReleaser runtime images use Google Distroless Static Debian 13 for amd64
 and arm64. Docker selects the matching image for the host architecture from
 the multi-architecture manifest.
 
-The GHCR package is private. Authenticate to `ghcr.io` on the deployment host
+GitHub repository visibility and container package visibility are separate. Set
+the GHCR package to public in its package settings for anonymous pulls. If you
+keep the package private, authenticate to `ghcr.io` on the deployment host
 with a GitHub token that has `read:packages` access. Run `docker login ghcr.io`
 as the account Komodo uses to pull images; keep the token in the host's Docker
-credential store and out of Compose and this repository. The source repository
-can be public while the container package remains private.
+credential store and out of Compose and this repository.
 
 Conventional commit messages are checked in CI. Examples:
 
@@ -88,7 +98,7 @@ production stack.
 ```yaml
 services:
   daikin-broadcast-relay:
-    image: ghcr.io/christophersjchow/daikin-broadcast-relay-go:1.2.3
+    image: ghcr.io/christophersjchow/daikin-broadcast-relay:1.2.3
     container_name: daikin-broadcast-relay
     command: []
     restart: always

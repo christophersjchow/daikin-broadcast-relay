@@ -5,17 +5,16 @@ package main
 import (
 	"context"
 	"errors"
-	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"reflect"
 	"runtime"
-	"strings"
 	"syscall"
 	"time"
 )
 
-func run(cfg config) error {
+func run(cfg config, logger *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -38,7 +37,7 @@ func run(cfg config) error {
 			return
 		}
 		if !reflect.DeepEqual(states, current) || ready != currentReady || !applied {
-			log.Printf("interface state changed: %s", describeInterfaces(states))
+			logger.Info("interface state changed", "interfaces", states, "ready", ready)
 		}
 
 		closeSenders(senders)
@@ -49,7 +48,7 @@ func run(cfg config) error {
 		}
 		newReceiver, err := openReceiver(cfg, groups)
 		if err != nil {
-			log.Printf("could not refresh receive socket: %v", err)
+			logger.Error("could not refresh receive socket", "error", err.Error(), "interfaces", states)
 			current, currentReady, applied = states, ready, false
 			return
 		}
@@ -57,7 +56,7 @@ func run(cfg config) error {
 			newSenders, openErr := openSenders(states)
 			if openErr != nil {
 				_ = syscall.Close(newReceiver)
-				log.Printf("interfaces are ready but raw sockets could not be opened: %v", openErr)
+				logger.Error("could not open raw sockets for ready interfaces", "error", openErr.Error(), "interfaces", states)
 				current, currentReady, applied = states, ready, false
 				return
 			}
@@ -69,13 +68,13 @@ func run(cfg config) error {
 		receiver = newReceiver
 		current, currentReady, applied = states, ready, true
 		if ready {
-			log.Printf("relay ready: %s", describeInterfaces(states))
+			logger.Info("relay ready", "interfaces", states)
 		} else {
-			log.Printf("waiting for configured interfaces: %s", describeInterfaces(states))
+			logger.Info("waiting for configured interfaces", "interfaces", states)
 		}
 	}
 
-	log.Printf("starting UDP broadcast relay on port %d with interfaces %s", cfg.port, strings.Join(cfg.interfaces, ","))
+	logger.Info("starting UDP broadcast relay", "port", cfg.port, "interfaces", cfg.interfaces)
 	for {
 		select {
 		case <-ctx.Done():
@@ -96,7 +95,7 @@ func run(cfg config) error {
 			if isReceiveTimeout(err) || errors.Is(err, errInvalidPacket) {
 				continue
 			}
-			log.Printf("receive failed: %v", err)
+			logger.Error("receive failed", "error", err.Error())
 			time.Sleep(100 * time.Millisecond)
 			continue
 		}
@@ -110,14 +109,16 @@ func run(cfg config) error {
 			refresh()
 		}
 		if applied && currentReady {
-			forward(cfg, packet, current, senders)
+			forward(logger, cfg, packet, current, senders)
 		}
 	}
 }
 
 func main() {
+	logger := newLogger(os.Stdout, false)
 	if runtime.GOOS != "linux" {
-		log.Fatalf("this relay requires Linux (current platform: %s)", runtime.GOOS)
+		logger.Error("this relay requires Linux", "platform", runtime.GOOS)
+		os.Exit(1)
 	}
 
 	var cfg config
@@ -128,11 +129,12 @@ func main() {
 		cfg, err = parseEnvironment(environmentFromProcess(os.Environ()))
 	}
 	if err != nil {
-		log.Printf("configuration error: %v", err)
+		logger.Error("configuration error", "error", err.Error())
 		os.Exit(2)
 	}
-	if err := run(cfg); err != nil {
-		log.Printf("relay stopped: %v", err)
+	logger = newLogger(os.Stdout, cfg.debug)
+	if err := run(cfg, logger); err != nil {
+		logger.Error("relay stopped", "error", err.Error())
 		os.Exit(1)
 	}
 }
