@@ -6,7 +6,7 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/christophersjchow/daikin-broadcast-relay/internal/releaseversion"
+	"github.com/christophersjchow/udp-broadcast-relay/internal/releaseversion"
 )
 
 const initialVersion = "v0.1.0"

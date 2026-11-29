@@ -4,7 +4,7 @@ ARG TARGETPLATFORM
 
 LABEL org.opencontainers.image.description="Go UDP broadcast relay with live interface refresh"
 
-COPY $TARGETPLATFORM/daikin-broadcast-relay /usr/local/bin/daikin-broadcast-relay
-COPY LICENSE /usr/share/licenses/daikin-broadcast-relay/LICENSE
+COPY $TARGETPLATFORM/udp-broadcast-relay /usr/local/bin/udp-broadcast-relay
+COPY LICENSE /usr/share/licenses/udp-broadcast-relay/LICENSE
 
-ENTRYPOINT ["/usr/local/bin/daikin-broadcast-relay"]
+ENTRYPOINT ["/usr/local/bin/udp-broadcast-relay"]

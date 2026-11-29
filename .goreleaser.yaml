@@ -1,11 +1,11 @@
 version: 2
 
-project_name: daikin-broadcast-relay
+project_name: udp-broadcast-relay
 
 builds:
   - id: relay
     main: .
-    binary: daikin-broadcast-relay
+    binary: udp-broadcast-relay
     env:
       - CGO_ENABLED=0
     goos:
@@ -42,7 +42,7 @@ dockers_v2:
     extra_files:
       - LICENSE
     images:
-      - ghcr.io/christophersjchow/daikin-broadcast-relay
+      - ghcr.io/christophersjchow/udp-broadcast-relay
     tags:
       - "{{ .Version }}"
       - "{{ .Major }}.{{ .Minor }}"
@@ -62,7 +62,7 @@ dockers_v2:
 release:
   github:
     owner: christophersjchow
-    name: daikin-broadcast-relay
+    name: udp-broadcast-relay
   prerelease: auto
 
 changelog:

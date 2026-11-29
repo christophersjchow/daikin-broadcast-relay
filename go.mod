@@ -1,3 +1,3 @@
-module github.com/christophersjchow/daikin-broadcast-relay
+module github.com/christophersjchow/udp-broadcast-relay
 
 go 1.27
