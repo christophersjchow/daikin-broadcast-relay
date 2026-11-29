@@ -1,9 +1,6 @@
 package releaseversion
 
-import (
-	"math"
-	"testing"
-)
+import "testing"
 
 func TestParseTag(t *testing.T) {
 	t.Parallel()
@@ -113,7 +110,7 @@ func TestVersionNext(t *testing.T) {
 func TestVersionNextRejectsOverflow(t *testing.T) {
 	t.Parallel()
 
-	_, err := (Version{Major: math.MaxUint64}).Next(BumpMajor)
+	_, err := (Version{Major: ^uint64(0)}).Next(BumpMajor)
 	if err == nil {
 		t.Fatal("Next() succeeded at major version overflow")
 	}
