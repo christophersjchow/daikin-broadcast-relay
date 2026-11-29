@@ -41,7 +41,7 @@ Pull requests run formatting, vet, tests, and an ARM64 image build without
 publishing it. Changes on `main` publish `main` and `sha-<commit>` tags to:
 
 ```text
-ghcr.io/christophersjchow/daikin-broadcast-relay
+ghcr.io/christophersjchow/daikin-broadcast-relay-go
 ```
 
 Create a stable release by pushing an annotated SemVer tag of the form
@@ -81,7 +81,7 @@ host with `NET_RAW`, `NET_ADMIN`, and real VLAN interfaces.
 ```yaml
 services:
   daikin-broadcast-relay:
-    image: ghcr.io/christophersjchow/daikin-broadcast-relay:0.1.0
+    image: ghcr.io/christophersjchow/daikin-broadcast-relay-go:0.1.0
     container_name: daikin-broadcast-relay
     command: []
     restart: always
