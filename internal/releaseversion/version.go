@@ -24,8 +24,8 @@ type Version struct {
 
 var (
 	stableTagPattern = regexp.MustCompile(`^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
-	commitHeader = regexp.MustCompile(`^([a-z][a-z0-9-]*)(?:\([^)]+\))?(!)?:\s+\S`)
-	breakingFooter = regexp.MustCompile(`(?m)^BREAKING(?: CHANGE|-CHANGE):\s*\S`)
+	commitHeader     = regexp.MustCompile(`^([a-z][a-z0-9-]*)(?:\([^)]+\))?(!)?:\s+\S`)
+	breakingFooter   = regexp.MustCompile(`(?m)^BREAKING(?: CHANGE|-CHANGE):\s*\S`)
 )
 
 func ParseTag(tag string) (Version, error) {
