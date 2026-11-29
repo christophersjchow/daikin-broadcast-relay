@@ -10,7 +10,7 @@ func TestParseEnvironment(t *testing.T) {
 	got, err := parseEnvironment(map[string]string{
 		"RELAY_ID":        "1",
 		"BROADCAST_PORT":  "30050",
-		"INTERFACES":      " eth0, eth0.30 ",
+		"INTERFACES":      " eth0, eth0.100 ",
 		"MULTICAST_GROUP": "239.255.255.250",
 		"SPOOF_SOURCE":    "1.1.1.1",
 		"TARGET_OVERRIDE": "255.255.255.255",
@@ -23,7 +23,7 @@ func TestParseEnvironment(t *testing.T) {
 	want := config{
 		relayID:        1,
 		port:           30050,
-		interfaces:     []string{"eth0", "eth0.30"},
+		interfaces:     []string{"eth0", "eth0.100"},
 		multicast:      []netip.Addr{netip.MustParseAddr("239.255.255.250")},
 		spoofSource:    netip.MustParseAddr("1.1.1.1"),
 		targetOverride: netip.MustParseAddr("255.255.255.255"),
@@ -37,7 +37,7 @@ func TestParseEnvironment(t *testing.T) {
 func TestParseConfigAcceptsRelayCommandLineFlags(t *testing.T) {
 	got, err := parseConfig([]string{
 		"--id", "1", "--port", "30050",
-		"--dev", "eth0", "--dev", "eth0.30",
+		"--dev", "eth0", "--dev", "eth0.100",
 		"--multicast", "239.255.255.250",
 		"-s", "1.1.1.2", "-t", "255.255.255.255", "-d",
 	})
@@ -57,7 +57,7 @@ func TestParseEnvironmentRequiresRelaySettings(t *testing.T) {
 	base := map[string]string{
 		"RELAY_ID":       "1",
 		"BROADCAST_PORT": "30050",
-		"INTERFACES":     "eth0,eth0.30",
+		"INTERFACES":     "eth0,eth0.100",
 	}
 
 	for _, name := range []string{"RELAY_ID", "BROADCAST_PORT", "INTERFACES"} {
@@ -79,7 +79,7 @@ func TestParseEnvironmentAllowsOptionalSettingsToBeOmitted(t *testing.T) {
 	got, err := parseEnvironment(map[string]string{
 		"RELAY_ID":       "2",
 		"BROADCAST_PORT": "30050",
-		"INTERFACES":     "eth0,eth0.30",
+		"INTERFACES":     "eth0,eth0.100",
 	})
 	if err != nil {
 		t.Fatalf("parseEnvironment() error = %v", err)
@@ -97,13 +97,13 @@ func TestParseEnvironmentRejectsInvalidConfiguration(t *testing.T) {
 		{
 			name: "relay ID out of range",
 			environment: map[string]string{
-				"RELAY_ID": "100", "BROADCAST_PORT": "30050", "INTERFACES": "eth0,eth0.30",
+				"RELAY_ID": "100", "BROADCAST_PORT": "30050", "INTERFACES": "eth0,eth0.100",
 			},
 		},
 		{
 			name: "invalid port",
 			environment: map[string]string{
-				"RELAY_ID": "1", "BROADCAST_PORT": "not-a-port", "INTERFACES": "eth0,eth0.30",
+				"RELAY_ID": "1", "BROADCAST_PORT": "not-a-port", "INTERFACES": "eth0,eth0.100",
 			},
 		},
 		{
@@ -115,7 +115,7 @@ func TestParseEnvironmentRejectsInvalidConfiguration(t *testing.T) {
 		{
 			name: "invalid multicast group",
 			environment: map[string]string{
-				"RELAY_ID": "1", "BROADCAST_PORT": "30050", "INTERFACES": "eth0,eth0.30",
+				"RELAY_ID": "1", "BROADCAST_PORT": "30050", "INTERFACES": "eth0,eth0.100",
 				"MULTICAST_GROUP": "192.0.2.10",
 			},
 		},
