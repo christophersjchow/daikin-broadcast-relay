@@ -1,7 +1,10 @@
 # UDP Broadcast Relay
 
 This relay forwards selected IPv4 UDP broadcast and multicast discovery traffic
-between host network interfaces, including VLAN interfaces. It only relays UDP
+between host network interfaces, including VLAN interfaces. Compared with the
+original C-based [udp-broadcast-relay-redux](https://github.com/udp-redux/udp-broadcast-relay-redux),
+this Go reimplementation monitors interface link and IPv4 address changes and
+refreshes its sockets so it can recover after network changes. It only relays UDP
 discovery packets; normal application traffic remains between the original
 devices.
 
