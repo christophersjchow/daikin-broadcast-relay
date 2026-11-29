@@ -1,6 +1,6 @@
 # Daikin Broadcast Relay
 
-This is Chowie's Go implementation of the UDP broadcast relay used to discover
+This is a Go implementation of the UDP broadcast relay used to discover
 Daikin devices across VLANs. It supports the upstream container's options for
 relay ID, port, interfaces, multicast groups, source and target overrides, and
 debug logging. It preserves sender addresses and uses TTL-based loop
