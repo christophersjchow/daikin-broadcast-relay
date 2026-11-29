@@ -13,15 +13,15 @@ import (
 )
 
 type interfaceState struct {
-	Name      string
-	Present   bool
-	Index     int
-	Flags     net.Flags
-	OperState string
-	IPv4      netip.Addr
-	Prefix    int
-	Broadcast netip.Addr
-	Ready     bool
+	Name      string     `json:"name"`
+	Present   bool       `json:"present"`
+	Index     int        `json:"if_index"`
+	Flags     net.Flags  `json:"-"`
+	OperState string     `json:"oper_state"`
+	IPv4      netip.Addr `json:"ipv4,omitempty"`
+	Prefix    int        `json:"prefix_length,omitempty"`
+	Broadcast netip.Addr `json:"broadcast,omitempty"`
+	Ready     bool       `json:"ready"`
 }
 
 func readInterfaceState(name string) interfaceState {
@@ -87,26 +87,6 @@ func readInterfaceStates(names []string) ([]interfaceState, bool) {
 		ready = ready && state.Ready
 	}
 	return states, ready
-}
-
-func describeInterfaces(states []interfaceState) string {
-	entries := make([]string, 0, len(states))
-	for _, state := range states {
-		if !state.Present {
-			entries = append(entries, state.Name+"=missing")
-			continue
-		}
-		if !state.IPv4.IsValid() {
-			entries = append(entries, fmt.Sprintf("%s=ifindex %d, %s, no IPv4", state.Name, state.Index, state.OperState))
-			continue
-		}
-		broadcast := "no broadcast"
-		if state.Broadcast.IsValid() {
-			broadcast = "broadcast " + state.Broadcast.String()
-		}
-		entries = append(entries, fmt.Sprintf("%s=ifindex %d, %s, %s/%d, %s", state.Name, state.Index, state.OperState, state.IPv4, state.Prefix, broadcast))
-	}
-	return strings.Join(entries, "; ")
 }
 
 type sender struct {

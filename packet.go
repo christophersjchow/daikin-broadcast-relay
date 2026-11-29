@@ -6,7 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/netip"
 	"syscall"
 )
@@ -159,18 +159,14 @@ func buildForwardedPacket(cfg config, packet receivedPacket, from, output interf
 	}, nil
 }
 
-func forward(cfg config, packet receivedPacket, states []interfaceState, senders []sender) {
+func forward(logger *slog.Logger, cfg config, packet receivedPacket, states []interfaceState, senders []sender) {
 	if isRelayEcho(packet, cfg.relayID) {
-		if cfg.debug {
-			log.Printf("echo ignored: %s:%d", packet.source, packet.sourcePort)
-		}
+		logger.Debug("relay echo ignored", "source_ip", packet.source.String(), "source_port", packet.sourcePort)
 		return
 	}
 	from, found := managedInterface(states, packet.interfaceID)
 	if !found {
-		if cfg.debug {
-			log.Printf("not from a managed interface: ifindex=%d", packet.interfaceID)
-		}
+		logger.Debug("packet received on unmanaged interface", "interface_index", packet.interfaceID)
 		return
 	}
 	for _, output := range senders {
@@ -180,16 +176,15 @@ func forward(cfg config, packet receivedPacket, states []interfaceState, senders
 		}
 		outbound, err := buildForwardedPacket(cfg, packet, from, iface)
 		if err != nil {
-			log.Printf("drop packet: %v", err)
+			logger.Warn("dropping packet that could not be built", "egress_interface", iface.Name, "error", err.Error())
 			return
 		}
 		err = syscall.Sendto(output.fd, outbound.datagram, 0, &syscall.SockaddrInet4{Addr: outbound.destination.As4()})
 		if err != nil {
-			log.Printf("send on %s: %v", iface.Name, err)
+			logger.Error("failed to send packet", "egress_interface", iface.Name, "error", err.Error())
 			continue
 		}
-		if cfg.debug {
-			log.Printf("relayed %s:%d -> %s:%d on %s", outbound.source, outbound.sourcePort, outbound.destination, cfg.port, iface.Name)
-		}
+		logger.Debug("packet relayed", "source_ip", outbound.source.String(), "source_port", outbound.sourcePort,
+			"destination_ip", outbound.destination.String(), "destination_port", cfg.port, "egress_interface", iface.Name)
 	}
 }

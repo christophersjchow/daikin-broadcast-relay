@@ -65,7 +65,7 @@ func parseConfig(args []string) (config, error) {
 	flags.Var(&groups, "multicast", "IPv4 multicast group to join; may be repeated")
 	flags.StringVar(&spoof, "s", "", "override forwarded source address")
 	flags.StringVar(&target, "t", "", "override forwarded destination address")
-	flags.BoolVar(&cfg.debug, "d", false, "enable packet logging")
+	flags.BoolVar(&cfg.debug, "d", false, "enable debug logging")
 	if err := flags.Parse(args); err != nil {
 		return cfg, err
 	}

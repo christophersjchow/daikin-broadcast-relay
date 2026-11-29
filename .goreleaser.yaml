@@ -42,7 +42,7 @@ dockers_v2:
     extra_files:
       - LICENSE
     images:
-      - ghcr.io/christophersjchow/daikin-broadcast-relay-go
+      - ghcr.io/christophersjchow/daikin-broadcast-relay
     tags:
       - "{{ .Version }}"
       - "{{ .Major }}.{{ .Minor }}"
