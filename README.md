@@ -199,6 +199,7 @@ The project uses only the Go standard library. With Go 1.27 installed, run:
 gofmt -w .
 go vet ./...
 go test ./...
+golangci-lint run
 ```
 
 Build a local multi-architecture image with Docker Buildx:
