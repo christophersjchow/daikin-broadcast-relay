@@ -1,0 +1,69 @@
+version: 2
+
+project_name: daikin-broadcast-relay
+
+builds:
+  - id: relay
+    main: .
+    binary: daikin-broadcast-relay
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: relay
+    ids:
+      - relay
+    formats:
+      - tar.gz
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+
+checksum:
+  name_template: "{{ .ProjectName }}_{{ .Version }}_checksums.txt"
+  algorithm: sha256
+
+dockers_v2:
+  - id: relay
+    ids:
+      - relay
+    dockerfile: Dockerfile.goreleaser
+    extra_files:
+      - LICENSE
+    images:
+      - ghcr.io/christophersjchow/daikin-broadcast-relay-go
+    tags:
+      - "{{ .Version }}"
+      - "{{ .Major }}.{{ .Minor }}"
+      - "{{ .Major }}"
+      - latest
+    platforms:
+      - linux/amd64
+      - linux/arm64
+    sbom: true
+    annotations:
+      org.opencontainers.image.description: "Go UDP broadcast relay with live interface refresh"
+      org.opencontainers.image.licenses: "GPL-2.0"
+      org.opencontainers.image.source: "{{ .GitURL }}"
+      org.opencontainers.image.revision: "{{ .FullCommit }}"
+      org.opencontainers.image.version: "{{ .Version }}"
+
+release:
+  github:
+    owner: christophersjchow
+    name: daikin-broadcast-relay
+  prerelease: auto
+
+changelog:
+  use: github-native

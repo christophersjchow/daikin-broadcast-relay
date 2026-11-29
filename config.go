@@ -1,4 +1,4 @@
-// Copyright 2026 Chowie. See LICENSE and UPSTREAM.md.
+// Copyright 2026 Christopher Chow. See LICENSE and README.md.
 
 package main
 
@@ -57,7 +57,7 @@ func parseConfig(args []string) (config, error) {
 	var cfg config
 	var devices, groups stringList
 	var spoof, target string
-	flags := flag.NewFlagSet("udp-broadcast-relay-redux", flag.ContinueOnError)
+	flags := flag.NewFlagSet("daikin-broadcast-relay", flag.ContinueOnError)
 	flags.SetOutput(os.Stderr)
 	flags.IntVar(&cfg.relayID, "id", 0, "relay ID (1-99), used for loop prevention")
 	flags.IntVar(&cfg.port, "port", 0, "UDP port to relay")
