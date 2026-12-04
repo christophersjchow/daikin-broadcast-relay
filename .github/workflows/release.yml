@@ -281,6 +281,11 @@ jobs:
           EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           state="$(gh pr view "$PR_NUMBER" --repo "$REPOSITORY" --json state --jq '.state')"
+          head_sha="$(gh pr view "$PR_NUMBER" --repo "$REPOSITORY" --json headRefOid --jq '.headRefOid')"
+          if [ "$head_sha" != "$EXPECTED_HEAD_SHA" ]; then
+            echo "PR head $head_sha no longer matches verified SHA $EXPECTED_HEAD_SHA" >&2
+            exit 1
+          fi
           if [ "$state" != "MERGED" ]; then
             gh pr merge "$PR_NUMBER" --repo "$REPOSITORY" --squash --delete-branch --match-head-commit "$EXPECTED_HEAD_SHA"
           fi
