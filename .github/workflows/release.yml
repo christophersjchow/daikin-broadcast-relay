@@ -2,6 +2,7 @@ name: Verify and release
 
 on:
   pull_request:
+    types: [opened, reopened, synchronize, labeled, ready_for_review]
   push:
     branches:
       - main
@@ -35,7 +36,28 @@ jobs:
           failOnWarnings: true
 
   verify:
-    runs-on: ubuntu-latest
+    name: Verify (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: linux/amd64
+            goos: linux
+            goarch: amd64
+          - runner: ubuntu-24.04-arm
+            target: linux/arm64
+            goos: linux
+            goarch: arm64
+          - runner: macos-15-intel
+            target: darwin/amd64
+            goos: darwin
+            goarch: amd64
+          - runner: macos-15
+            target: darwin/arm64
+            goos: darwin
+            goarch: arm64
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
     steps:
@@ -50,15 +72,46 @@ jobs:
           go-version: "1.27.4"
           cache: true
 
-      - name: Check formatting, vet, and test
+      - name: Check runner target
+        run: |
+          test "$(go env GOOS)" = "${{ matrix.goos }}"
+          test "$(go env GOARCH)" = "${{ matrix.goarch }}"
+
+      - name: Check formatting
         run: |
           unformatted="$(gofmt -l .)"
           if [ -n "$unformatted" ]; then
             printf "Files need gofmt:\n%s\n" "$unformatted"
             exit 1
           fi
-          go vet ./...
-          go test ./...
+
+      - name: Vet Go packages
+        run: go vet ./...
+
+      - name: Run race-enabled tests with coverage
+        run: go test -race -coverprofile=coverage.out -covermode=atomic ./...
+
+      - name: Enforce coverage floor
+        run: |
+          coverage="$(go tool cover -func=coverage.out | awk '$1 == "total:" { gsub("%", "", $3); print $3 }')"
+          echo "Combined statement coverage: ${coverage}%"
+          awk -v coverage="$coverage" 'BEGIN { if (coverage + 0 < 70) exit 1 }'
+
+  quality:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.4"
+          cache: true
 
       - name: Lint Go
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
@@ -75,7 +128,7 @@ jobs:
         run: goreleaser check
 
   image:
-    needs: verify
+    needs: [verify, quality]
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -137,7 +190,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   release:
-    needs: verify
+    needs: [verify, quality]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -203,3 +256,23 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GORELEASER_CURRENT_TAG: ${{ steps.version.outputs.tag }}
           GORELEASER_PREVIOUS_TAG: ${{ steps.version.outputs.previous_tag }}
+
+  auto_merge:
+    name: Auto merge opted-in pull request
+    needs: [commitlint, verify, quality, image]
+    if: >-
+      github.event_name == 'pull_request' &&
+      contains(github.event.pull_request.labels.*.name, 'automerge') &&
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Merge after all checks pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPOSITORY: ${{ github.repository }}
+        run: gh pr merge "$PR_NUMBER" --repo "$REPOSITORY" --squash --delete-branch

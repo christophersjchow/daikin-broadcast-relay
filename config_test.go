@@ -53,6 +53,76 @@ func TestParseConfigAcceptsRelayCommandLineFlags(t *testing.T) {
 	}
 }
 
+func TestParseConfigRejectsInvalidInput(t *testing.T) {
+	valid := []string{"--id", "1", "--port", "30050", "--dev", "eth0", "--dev", "eth1"}
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{name: "relay ID below range", args: []string{"--id", "0", "--port", "30050", "--dev", "eth0", "--dev", "eth1"}},
+		{name: "relay ID above range", args: []string{"--id", "100", "--port", "30050", "--dev", "eth0", "--dev", "eth1"}},
+		{name: "port below range", args: []string{"--id", "1", "--port", "0", "--dev", "eth0", "--dev", "eth1"}},
+		{name: "port above range", args: []string{"--id", "1", "--port", "65536", "--dev", "eth0", "--dev", "eth1"}},
+		{name: "duplicate interfaces", args: []string{"--id", "1", "--port", "30050", "--dev", "eth0", "--dev", "eth0"}},
+		{name: "empty interface", args: []string{"--id", "1", "--port", "30050", "--dev", "eth0", "--dev", " "}},
+		{name: "invalid multicast address", args: []string{"--id", "1", "--port", "30050", "--dev", "eth0", "--dev", "eth1", "--multicast", "192.0.2.10"}},
+		{name: "IPv6 multicast address", args: []string{"--id", "1", "--port", "30050", "--dev", "eth0", "--dev", "eth1", "--multicast", "ff02::fb"}},
+		{name: "invalid source override", args: []string{"--id", "1", "--port", "30050", "--dev", "eth0", "--dev", "eth1", "-s", "2001:db8::1"}},
+		{name: "invalid destination override", args: []string{"--id", "1", "--port", "30050", "--dev", "eth0", "--dev", "eth1", "-t", "not-an-ip"}},
+		{name: "unexpected positional argument", args: append(append([]string(nil), valid...), "unexpected")},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if _, err := parseConfig(test.args); err == nil {
+				t.Fatal("parseConfig() succeeded; want error")
+			}
+		})
+	}
+}
+
+func TestParseIPv4(t *testing.T) {
+	tests := []struct {
+		input   string
+		want    netip.Addr
+		wantErr bool
+	}{
+		{input: "192.0.2.1", want: netip.MustParseAddr("192.0.2.1")},
+		{input: "2001:db8::1", wantErr: true},
+		{input: "invalid", wantErr: true},
+	}
+	for _, test := range tests {
+		t.Run(test.input, func(t *testing.T) {
+			got, err := parseIPv4(test.input)
+			if test.wantErr {
+				if err == nil {
+					t.Fatal("parseIPv4() succeeded; want error")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("parseIPv4() error = %v", err)
+			}
+			if got != test.want {
+				t.Errorf("parseIPv4() = %s, want %s", got, test.want)
+			}
+		})
+	}
+}
+
+func TestEnvironmentFromProcessSplitsOnlyAtFirstEquals(t *testing.T) {
+	got := environmentFromProcess([]string{
+		"RELAY_ID=1",
+		"MALFORMED",
+		"TOKEN=left=right",
+		"RELAY_ID=2",
+	})
+	want := map[string]string{"RELAY_ID": "2", "TOKEN": "left=right"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("environmentFromProcess() = %#v, want %#v", got, want)
+	}
+}
+
 func TestParseEnvironmentRequiresRelaySettings(t *testing.T) {
 	base := map[string]string{
 		"RELAY_ID":       "1",

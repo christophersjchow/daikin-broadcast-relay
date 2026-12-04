@@ -22,7 +22,11 @@ func main() {
 }
 
 func nextReleaseTag() (string, string, error) {
-	tags, err := gitOutput("tag", "--merged", "HEAD", "--sort=-version:refname", "--list", "v*")
+	return nextReleaseTagWithGit(gitOutput)
+}
+
+func nextReleaseTagWithGit(git func(...string) (string, error)) (string, string, error) {
+	tags, err := git("tag", "--merged", "HEAD", "--sort=-version:refname", "--list", "v*")
 	if err != nil {
 		return "", "", err
 	}
@@ -49,7 +53,7 @@ func nextReleaseTag() (string, string, error) {
 	}
 
 	args := []string{"log", "--format=%B%x00", rangeSpec}
-	log, err := gitOutput(args...)
+	log, err := git(args...)
 	if err != nil {
 		return "", "", err
 	}
