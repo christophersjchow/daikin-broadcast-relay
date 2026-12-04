@@ -2,7 +2,10 @@ package main
 
 import (
 	"bytes"
+	"errors"
+	"log/slog"
 	"net/netip"
+	"strings"
 	"testing"
 )
 
@@ -112,5 +115,93 @@ func TestBuildForwardedPacketPreservesUnicastDestination(t *testing.T) {
 	}
 	if got.destination != packet.destination {
 		t.Errorf("destination = %s, want original %s", got.destination, packet.destination)
+	}
+}
+
+func TestForwardSendsOnlyToOtherReadyInterfaces(t *testing.T) {
+	states := testReadyInterfaces(4)
+	packet := receivedPacket{
+		source: netip.MustParseAddr("192.0.2.10"), sourcePort: 54321,
+		destination: globalBroadcast, interfaceID: 2, ttl: 64, payload: []byte("hello"),
+	}
+	senders := []sender{
+		{iface: states[0], fd: 2},
+		{iface: states[1], fd: 4},
+	}
+	var sentFDs []int
+	var output bytes.Buffer
+	forward(slog.New(slog.NewTextHandler(&output, nil)), config{relayID: 1, port: 30050}, packet, states, senders,
+		func(fd int, _ []byte, _ netip.Addr) error {
+			sentFDs = append(sentFDs, fd)
+			return nil
+		})
+	if len(sentFDs) != 1 || sentFDs[0] != 4 {
+		t.Errorf("send calls = %v, want only the other ready interface (fd 4)", sentFDs)
+	}
+}
+
+func TestForwardIgnoresEchoesAndUnmanagedInterfaces(t *testing.T) {
+	states := testReadyInterfaces(4)
+	senders := []sender{{iface: states[1], fd: 4}}
+	var output bytes.Buffer
+	logger := newLogger(&output, true)
+	sendCalls := 0
+	send := func(int, []byte, netip.Addr) error { sendCalls++; return nil }
+	packet := receivedPacket{source: netip.MustParseAddr("192.0.2.10"), sourcePort: 50000,
+		destination: globalBroadcast, interfaceID: 2, ttl: 65, payload: []byte("hello")}
+
+	forward(logger, config{relayID: 1, port: 30050}, packet, states, senders, send)
+	packet.ttl = 64
+	packet.interfaceID = 99
+	forward(logger, config{relayID: 1, port: 30050}, packet, states, senders, send)
+	if sendCalls != 0 {
+		t.Errorf("send calls = %d, want 0 for echo and unmanaged packets", sendCalls)
+	}
+	if !strings.Contains(output.String(), "relay echo ignored") || !strings.Contains(output.String(), "packet received on unmanaged interface") {
+		t.Errorf("logs = %q, want echo and unmanaged-interface messages", output.String())
+	}
+}
+
+func TestForwardContinuesAfterSendFailure(t *testing.T) {
+	states := testReadyInterfaces(4)
+	third := states[1]
+	third.Name, third.Index = "eth2", 5
+	third.IPv4 = netip.MustParseAddr("203.0.113.2")
+	third.Broadcast = netip.MustParseAddr("203.0.113.255")
+	states = append(states, third)
+	senders := []sender{{iface: states[1], fd: 4}, {iface: states[2], fd: 5}}
+	packet := receivedPacket{source: netip.MustParseAddr("192.0.2.10"), sourcePort: 54321,
+		destination: globalBroadcast, interfaceID: 2, ttl: 64, payload: []byte("hello")}
+	var output bytes.Buffer
+	var sentFDs []int
+	forward(slog.New(slog.NewTextHandler(&output, nil)), config{relayID: 1, port: 30050}, packet, states, senders,
+		func(fd int, _ []byte, _ netip.Addr) error {
+			sentFDs = append(sentFDs, fd)
+			if fd == 4 {
+				return errors.New("send failed")
+			}
+			return nil
+		})
+	if len(sentFDs) != 2 || sentFDs[0] != 4 || sentFDs[1] != 5 {
+		t.Errorf("send calls = %v, want [4 5]", sentFDs)
+	}
+	if !strings.Contains(output.String(), "failed to send packet") {
+		t.Errorf("logs = %q, want send failure", output.String())
+	}
+}
+
+func TestForwardDropsPacketsThatCannotBeBuilt(t *testing.T) {
+	from := interfaceState{Name: "eth0", Index: 2, Ready: true}
+	outputState := interfaceState{Name: "eth1", Index: 4, Ready: true}
+	packet := receivedPacket{source: netip.MustParseAddr("192.0.2.10"), sourcePort: 54321,
+		destination: globalBroadcast, interfaceID: 2, ttl: 64, payload: []byte("hello")}
+	var output bytes.Buffer
+	sendCalls := 0
+	forward(slog.New(slog.NewTextHandler(&output, nil)),
+		config{relayID: 1, port: 30050, spoofSource: spoofLocalPort}, packet,
+		[]interfaceState{from, outputState}, []sender{{iface: outputState, fd: 4}},
+		func(int, []byte, netip.Addr) error { sendCalls++; return nil })
+	if sendCalls != 0 || !strings.Contains(output.String(), "could not be built") {
+		t.Errorf("send calls/logs = %d/%q, want dropped packet log without send", sendCalls, output.String())
 	}
 }

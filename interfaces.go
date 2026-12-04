@@ -25,53 +25,56 @@ type interfaceState struct {
 }
 
 func readInterfaceState(name string) interfaceState {
-	state := interfaceState{Name: name}
 	iface, err := net.InterfaceByName(name)
 	if err != nil {
-		return state
+		return interfaceState{Name: name}
 	}
-	state.Present = true
-	state.Index = iface.Index
-	state.Flags = iface.Flags
-	state.OperState = readOperState(name)
+	addresses, _ := iface.Addrs()
+	return interfaceStateFrom(name, *iface, addresses, readOperState(name))
+}
 
-	addresses, err := iface.Addrs()
-	if err == nil {
-		for _, address := range addresses {
-			ipNet, ok := address.(*net.IPNet)
-			if !ok {
-				continue
-			}
-			ip := ipNet.IP.To4()
-			mask := ipNet.Mask
-			if ip == nil || len(mask) != net.IPv4len {
-				continue
-			}
-			prefix, bits := mask.Size()
-			if bits != 32 {
-				continue
-			}
-			state.IPv4, _ = netip.AddrFromSlice(ip)
-			state.Prefix = prefix
-			if iface.Flags&net.FlagBroadcast != 0 {
-				var broadcast [4]byte
-				for index := range broadcast {
-					broadcast[index] = ip[index] | ^mask[index]
-				}
-				state.Broadcast = netip.AddrFrom4(broadcast)
-			}
-			break
+func interfaceStateFrom(name string, iface net.Interface, addresses []net.Addr, operState string) interfaceState {
+	state := interfaceState{
+		Name: name, Present: true, Index: iface.Index, Flags: iface.Flags, OperState: operState,
+	}
+	for _, address := range addresses {
+		ipNet, ok := address.(*net.IPNet)
+		if !ok {
+			continue
 		}
+		ip := ipNet.IP.To4()
+		mask := ipNet.Mask
+		if ip == nil || len(mask) != net.IPv4len {
+			continue
+		}
+		prefix, bits := mask.Size()
+		if bits != 32 {
+			continue
+		}
+		state.IPv4, _ = netip.AddrFromSlice(ip)
+		state.Prefix = prefix
+		if iface.Flags&net.FlagBroadcast != 0 {
+			var broadcast [4]byte
+			for index := range broadcast {
+				broadcast[index] = ip[index] | ^mask[index]
+			}
+			state.Broadcast = netip.AddrFrom4(broadcast)
+		}
+		break
 	}
 
 	state.Ready = state.Index > 0 && state.Flags&net.FlagUp != 0 &&
-		state.OperState != "down" && state.OperState != "lowerlayerdown" &&
-		state.OperState != "notpresent" && state.IPv4.IsValid()
+		operState != "down" && operState != "lowerlayerdown" &&
+		operState != "notpresent" && state.IPv4.IsValid()
 	return state
 }
 
 func readOperState(name string) string {
 	data, err := os.ReadFile("/sys/class/net/" + name + "/operstate")
+	return normalizeOperState(data, err)
+}
+
+func normalizeOperState(data []byte, err error) string {
 	if err != nil {
 		return "unknown"
 	}
@@ -79,10 +82,14 @@ func readOperState(name string) string {
 }
 
 func readInterfaceStates(names []string) ([]interfaceState, bool) {
+	return collectInterfaceStates(names, readInterfaceState)
+}
+
+func collectInterfaceStates(names []string, readState func(string) interfaceState) ([]interfaceState, bool) {
 	states := make([]interfaceState, 0, len(names))
 	ready := len(names) > 0
 	for _, name := range names {
-		state := readInterfaceState(name)
+		state := readState(name)
 		states = append(states, state)
 		ready = ready && state.Ready
 	}

@@ -123,6 +123,10 @@ type outboundPacket struct {
 	datagram    []byte
 }
 
+func sendPacket(fd int, datagram []byte, destination netip.Addr) error {
+	return syscall.Sendto(fd, datagram, 0, &syscall.SockaddrInet4{Addr: destination.As4()})
+}
+
 func buildForwardedPacket(cfg config, packet receivedPacket, from, output interfaceState) (outboundPacket, error) {
 	source := packet.source
 	sourcePort := packet.sourcePort
@@ -159,7 +163,7 @@ func buildForwardedPacket(cfg config, packet receivedPacket, from, output interf
 	}, nil
 }
 
-func forward(logger *slog.Logger, cfg config, packet receivedPacket, states []interfaceState, senders []sender) {
+func forward(logger *slog.Logger, cfg config, packet receivedPacket, states []interfaceState, senders []sender, sendPacket func(int, []byte, netip.Addr) error) {
 	if isRelayEcho(packet, cfg.relayID) {
 		logger.Debug("relay echo ignored", "source_ip", packet.source.String(), "source_port", packet.sourcePort)
 		return
@@ -179,7 +183,7 @@ func forward(logger *slog.Logger, cfg config, packet receivedPacket, states []in
 			logger.Warn("dropping packet that could not be built", "egress_interface", iface.Name, "error", err.Error())
 			return
 		}
-		err = syscall.Sendto(output.fd, outbound.datagram, 0, &syscall.SockaddrInet4{Addr: outbound.destination.As4()})
+		err = sendPacket(output.fd, outbound.datagram, outbound.destination)
 		if err != nil {
 			logger.Error("failed to send packet", "egress_interface", iface.Name, "error", err.Error())
 			continue
